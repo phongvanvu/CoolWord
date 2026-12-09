@@ -688,7 +688,7 @@ namespace CoolWord.Modules.AdminFormat
                 : opts.SignerFullName.Trim();
 
             string headerBlock = string.IsNullOrEmpty(auth) ? pos : (auth + "\r" + pos);
-            r.Text = headerBlock + "\r\r\r\r\r" + name;
+            r.Text = headerBlock + "\r\r\r\r\r\r\r" + name;
 
             r.Font.Name = opts.FontName;
             r.Font.Size = opts.BodyFontSize;
