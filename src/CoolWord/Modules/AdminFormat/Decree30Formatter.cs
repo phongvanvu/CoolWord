@@ -298,10 +298,21 @@ namespace CoolWord.Modules.AdminFormat
                     Word.Range startRange = doc.Range(0, 0);
                     startRange.InsertParagraphBefore();
                     Word.Range tableRange = doc.Range(0, 0);
+                    tableRange.ParagraphFormat.FirstLineIndent = 0f;
+                    tableRange.ParagraphFormat.LeftIndent = 0f;
+                    tableRange.ParagraphFormat.RightIndent = 0f;
+                    tableRange.ParagraphFormat.SpaceBefore = 0f;
+                    tableRange.ParagraphFormat.SpaceAfter = 0f;
 
                     Word.Table headerTable = doc.Tables.Add(tableRange, 2, 2);
                     headerTable.Borders.Enable = 0;
                     headerTable.AllowAutoFit = false;
+                    try
+                    {
+                        headerTable.Rows.LeftIndent = 0f;
+                        headerTable.Rows.Alignment = Word.WdRowAlignment.wdAlignRowLeft;
+                    }
+                    catch { }
                     headerTable.LeftPadding = 1.0f;
                     headerTable.RightPadding = 1.0f;
                     headerTable.PreferredWidthType = Word.WdPreferredWidthType.wdPreferredWidthPercent;
@@ -403,6 +414,20 @@ namespace CoolWord.Modules.AdminFormat
                             afterTable.Collapse(ref collapseEnd);
                         }
                     }
+
+                    try
+                    {
+                        CoolWord.AddIn.CoolWordAddIn.Log(string.Format(
+                            "InsertHeaderBlock: CompatMode={0}, PaperWidth={1:F1}pt, Margins=({2:F1},{3:F1}), Cell1W={4:F1}pt, Cell2W={5:F1}pt, Shapes={6}",
+                            GetCompatibilityModeSafe(doc),
+                            doc.PageSetup.PageWidth,
+                            doc.PageSetup.LeftMargin,
+                            doc.PageSetup.RightMargin,
+                            cellOrg.Width,
+                            cellQuocHieu.Width,
+                            doc.Shapes.Count));
+                    }
+                    catch { }
 
                     statusMessage = "Đã chèn khung Quốc hiệu - Tiêu ngữ & Tiêu đề chuẩn Nghị định 30/2020/NĐ-CP.";
                     return true;
@@ -527,11 +552,21 @@ namespace CoolWord.Modules.AdminFormat
                 try { lines = Math.Max(1, issuingRange.ComputeStatistics(Word.WdStatistic.wdStatisticLines)); }
                 catch { }
 
+                float extraCompatOffset = 0f;
+                int compatMode = GetCompatibilityModeSafe(cell.Range.Document);
+                if (compatMode <= 12 && !string.IsNullOrEmpty(parent) && pCount >= 2)
+                {
+                    int parentLines = 1;
+                    try { parentLines = Math.Max(1, cell.Range.Paragraphs[1].Range.ComputeStatistics(Word.WdStatistic.wdStatisticLines)); }
+                    catch { }
+                    extraCompatOffset = parentLines * 15.0f;
+                }
+
                 float measuredWidth = MeasureTextWidthPt(issuing, opts.FontName, 13.0f, true);
                 float maxCellWidth = 140.0f;
                 try { if (cell.Width > 10f && cell.Width < 1000f) maxCellWidth = cell.Width - 4.0f; } catch { }
                 float lineWidth = Math.Min(measuredWidth, maxCellWidth) * 0.5f;
-                float topOffset = lines * 15.0f + 4.0f;
+                float topOffset = lines * 15.0f + 4.0f + extraCompatOffset;
 
                 AddCenteredUnderlineShape(cell.Range.Document, issuingRange, lineWidth, topOffset);
             }
@@ -575,8 +610,18 @@ namespace CoolWord.Modules.AdminFormat
                 }
                 catch { }
 
+                float extraCompatOffset = 0f;
+                int compatMode = GetCompatibilityModeSafe(cell.Range.Document);
+                if (compatMode <= 12)
+                {
+                    int qhLines = 1;
+                    try { qhLines = Math.Max(1, quocHieuRange.ComputeStatistics(Word.WdStatistic.wdStatisticLines)); }
+                    catch { }
+                    extraCompatOffset = qhLines * 15.0f;
+                }
+
                 float tieuNguWidth = MeasureTextWidthPt(tieuNguText, opts.FontName, 14.0f, true);
-                AddCenteredUnderlineShape(cell.Range.Document, tieuNguRange, tieuNguWidth, 20.0f);
+                AddCenteredUnderlineShape(cell.Range.Document, tieuNguRange, tieuNguWidth, 20.0f + extraCompatOffset);
             }
         }
 
@@ -603,11 +648,26 @@ namespace CoolWord.Modules.AdminFormat
             }
         }
 
+        private static int GetCompatibilityModeSafe(Word.Document doc)
+        {
+            if (doc == null) return 15;
+            try { return doc.CompatibilityMode; }
+            catch { return 15; }
+        }
+
         private static void AddCenteredUnderlineShape(Word.Document doc, Word.Range anchorRange, float lineWidthPt, float topOffsetPt)
         {
             if (doc == null || anchorRange == null) return;
-            object anchorObj = anchorRange;
+
+            Word.Range collapsedAnchor = anchorRange.Duplicate;
+            object collapseStart = Word.WdCollapseDirection.wdCollapseStart;
+            collapsedAnchor.Collapse(ref collapseStart);
+
+            object anchorObj = collapsedAnchor;
             Word.Shape line = doc.Shapes.AddLine(0f, 0f, Math.Max(10f, lineWidthPt), 0f, ref anchorObj);
+            try { line.LayoutInCell = -1; } catch { }
+            try { line.WrapFormat.Type = Word.WdWrapType.wdWrapNone; } catch { }
+            try { line.LockAnchor = -1; } catch { }
             line.RelativeHorizontalPosition = Word.WdRelativeHorizontalPosition.wdRelativeHorizontalPositionColumn;
             line.RelativeVerticalPosition = Word.WdRelativeVerticalPosition.wdRelativeVerticalPositionParagraph;
             line.Left = (float)Word.WdShapePosition.wdShapeCenter;
