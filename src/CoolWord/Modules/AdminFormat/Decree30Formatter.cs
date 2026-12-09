@@ -477,11 +477,11 @@ namespace CoolWord.Modules.AdminFormat
 
             if (!string.IsNullOrEmpty(parent))
             {
-                r.Text = parent + "\r" + issuing + "\r──────────";
+                r.Text = parent + "\r" + issuing;
             }
             else
             {
-                r.Text = issuing + "\r──────────";
+                r.Text = issuing;
             }
 
             r.Font.Name = opts.FontName;
@@ -493,18 +493,34 @@ namespace CoolWord.Modules.AdminFormat
             r.ParagraphFormat.LineSpacingRule = Word.WdLineSpacing.wdLineSpaceSingle;
 
             int pCount = cell.Range.Paragraphs.Count;
-            if (!string.IsNullOrEmpty(parent) && pCount >= 3)
+            Word.Range issuingRange = null;
+            if (!string.IsNullOrEmpty(parent) && pCount >= 2)
             {
                 cell.Range.Paragraphs[1].Range.Font.Bold = 0;
-                cell.Range.Paragraphs[2].Range.Font.Bold = 1;
-                cell.Range.Paragraphs[3].Range.Font.Bold = 1;
-                cell.Range.Paragraphs[3].Range.Font.Size = 10.0f;
+                issuingRange = cell.Range.Paragraphs[2].Range;
+                issuingRange.Font.Bold = 1;
+                issuingRange.ParagraphFormat.SpaceAfter = 6.0f;
             }
-            else if (pCount >= 2)
+            else if (pCount >= 1)
             {
-                cell.Range.Paragraphs[1].Range.Font.Bold = 1;
-                cell.Range.Paragraphs[2].Range.Font.Bold = 1;
-                cell.Range.Paragraphs[2].Range.Font.Size = 10.0f;
+                issuingRange = cell.Range.Paragraphs[1].Range;
+                issuingRange.Font.Bold = 1;
+                issuingRange.ParagraphFormat.SpaceAfter = 6.0f;
+            }
+
+            if (issuingRange != null)
+            {
+                int lines = 1;
+                try { lines = Math.Max(1, issuingRange.ComputeStatistics(Word.WdStatistic.wdStatisticLines)); }
+                catch { }
+
+                float measuredWidth = MeasureTextWidthPt(issuing, opts.FontName, 13.0f, true);
+                float maxCellWidth = 140.0f;
+                try { if (cell.Width > 10f && cell.Width < 1000f) maxCellWidth = cell.Width - 4.0f; } catch { }
+                float lineWidth = Math.Min(measuredWidth, maxCellWidth) * 0.5f;
+                float topOffset = lines * 15.0f + 4.0f;
+
+                AddCenteredUnderlineShape(cell.Range.Document, issuingRange, lineWidth, topOffset);
             }
         }
 
@@ -513,7 +529,10 @@ namespace CoolWord.Modules.AdminFormat
             Word.Range r = cell.Range;
             r.End -= 1;
 
-            r.Text = "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\rĐộc lập - Tự do - Hạnh phúc\r───────────────────────";
+            const string quocHieuText = "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM";
+            const string tieuNguText = "Độc lập - Tự do - Hạnh phúc";
+
+            r.Text = quocHieuText + "\r" + tieuNguText;
             r.Font.Name = opts.FontName;
             r.Font.Bold = 1;
             r.ParagraphFormat.Alignment = Word.WdParagraphAlignment.wdAlignParagraphCenter;
@@ -522,13 +541,15 @@ namespace CoolWord.Modules.AdminFormat
             r.ParagraphFormat.SpaceAfter = 0f;
             r.ParagraphFormat.LineSpacingRule = Word.WdLineSpacing.wdLineSpaceSingle;
 
-            if (cell.Range.Paragraphs.Count >= 3)
+            if (cell.Range.Paragraphs.Count >= 2)
             {
                 Word.Range quocHieuRange = cell.Range.Paragraphs[1].Range;
                 float qhFontSize = 13.0f;
                 quocHieuRange.Font.Size = qhFontSize;
-                cell.Range.Paragraphs[2].Range.Font.Size = 14.0f;
-                cell.Range.Paragraphs[3].Range.Font.Size = 10.0f;
+
+                Word.Range tieuNguRange = cell.Range.Paragraphs[2].Range;
+                tieuNguRange.Font.Size = 14.0f;
+                tieuNguRange.ParagraphFormat.SpaceAfter = 6.0f;
 
                 // Bảo đảm dòng "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM" luôn nằm trên 1 dòng
                 try
@@ -540,7 +561,46 @@ namespace CoolWord.Modules.AdminFormat
                     }
                 }
                 catch { }
+
+                float tieuNguWidth = MeasureTextWidthPt(tieuNguText, opts.FontName, 14.0f, true);
+                AddCenteredUnderlineShape(cell.Range.Document, tieuNguRange, tieuNguWidth, 20.0f);
             }
+        }
+
+        private static float MeasureTextWidthPt(string text, string fontName, float fontSize, bool bold)
+        {
+            if (string.IsNullOrEmpty(text)) return 40.0f;
+            try
+            {
+                using (System.Drawing.Bitmap bmp = new System.Drawing.Bitmap(1, 1))
+                using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(bmp))
+                {
+                    g.PageUnit = System.Drawing.GraphicsUnit.Point;
+                    System.Drawing.FontStyle style = bold ? System.Drawing.FontStyle.Bold : System.Drawing.FontStyle.Regular;
+                    string safeFont = string.IsNullOrWhiteSpace(fontName) ? "Times New Roman" : fontName;
+                    using (System.Drawing.Font font = new System.Drawing.Font(safeFont, fontSize, style))
+                    {
+                        return g.MeasureString(text, font, System.Drawing.PointF.Empty, System.Drawing.StringFormat.GenericTypographic).Width;
+                    }
+                }
+            }
+            catch
+            {
+                return text.Length * fontSize * 0.5f;
+            }
+        }
+
+        private static void AddCenteredUnderlineShape(Word.Document doc, Word.Range anchorRange, float lineWidthPt, float topOffsetPt)
+        {
+            if (doc == null || anchorRange == null) return;
+            object anchorObj = anchorRange;
+            Word.Shape line = doc.Shapes.AddLine(0f, 0f, Math.Max(10f, lineWidthPt), 0f, ref anchorObj);
+            line.RelativeHorizontalPosition = Word.WdRelativeHorizontalPosition.wdRelativeHorizontalPositionColumn;
+            line.RelativeVerticalPosition = Word.WdRelativeVerticalPosition.wdRelativeVerticalPositionParagraph;
+            line.Left = (float)Word.WdShapePosition.wdShapeCenter;
+            line.Top = topOffsetPt;
+            line.Line.Weight = 0.75f;
+            line.Line.ForeColor.RGB = 0;
         }
 
         private static void FormatSimpleTableCell(
