@@ -48,14 +48,28 @@ namespace CoolWord.AddIn
             catch { }
         }
 
+        private static bool _resolverRegistered;
+        private static readonly object ResolverLock = new object();
+
         static CoolWordAddIn()
         {
+            EnsureAssemblyResolverRegistered();
             Log("CoolWordAddIn static ctor: AssemblyResolve registered.");
-            AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve;
+        }
+
+        public static void EnsureAssemblyResolverRegistered()
+        {
+            lock (ResolverLock)
+            {
+                if (_resolverRegistered) return;
+                _resolverRegistered = true;
+                AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve;
+            }
         }
 
         public CoolWordAddIn()
         {
+            EnsureAssemblyResolverRegistered();
             Log("CoolWordAddIn instance created.");
         }
 
@@ -64,14 +78,34 @@ namespace CoolWord.AddIn
             try
             {
                 AssemblyName requestedName = new AssemblyName(args.Name);
-                string baseDir = Path.GetDirectoryName(typeof(CoolWordAddIn).Assembly.Location);
+                Assembly selfAsm = typeof(CoolWordAddIn).Assembly;
+
+                string baseDir = Path.GetDirectoryName(selfAsm.Location);
                 if (!string.IsNullOrEmpty(baseDir))
                 {
                     string candidate = Path.Combine(baseDir, requestedName.Name + ".dll");
                     if (File.Exists(candidate))
                     {
-                        Log("AssemblyResolve resolved: " + requestedName.Name);
+                        Log("AssemblyResolve resolved from disk: " + requestedName.Name);
                         return Assembly.LoadFrom(candidate);
+                    }
+                }
+
+                string resName = "CoolWord.Libs." + requestedName.Name + ".dll";
+                using (Stream resStream = selfAsm.GetManifestResourceStream(resName))
+                {
+                    if (resStream != null)
+                    {
+                        byte[] bytes = new byte[resStream.Length];
+                        int offset = 0;
+                        while (offset < bytes.Length)
+                        {
+                            int read = resStream.Read(bytes, offset, bytes.Length - offset);
+                            if (read <= 0) break;
+                            offset += read;
+                        }
+                        Log("AssemblyResolve resolved from embedded resource: " + resName);
+                        return Assembly.Load(bytes);
                     }
                 }
             }
@@ -89,6 +123,15 @@ namespace CoolWord.AddIn
             Log(string.Format("OnConnection called: ConnectMode={0}, App={1}", ConnectMode, Application != null));
             try
             {
+                if (AddInInst != null)
+                {
+                    try
+                    {
+                        AddInInst.GetType().InvokeMember("Object", BindingFlags.SetProperty, null, AddInInst, new object[] { this });
+                    }
+                    catch { }
+                }
+
                 _wordApp = Application as Word.Application;
                 _wordService = new WordDocumentService(_wordApp);
                 _wordService.SelectionChanged += (s, e) =>

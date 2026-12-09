@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Text;
 using Microsoft.Win32;
 
 namespace CoolWord.AddIn
@@ -18,16 +19,36 @@ namespace CoolWord.AddIn
         private const string WordAddInRegPath = @"Software\Microsoft\Office\Word\Addins\" + AddInProgId;
         private const string DotNetCategoryGuid = "{62C8FE65-4EBB-45E7-B440-6E39B2CDBF29}";
 
+        private static RegistryView[] GetRegistryViews()
+        {
+            if (Environment.Is64BitOperatingSystem)
+            {
+                return new[] { RegistryView.Registry64, RegistryView.Registry32 };
+            }
+            return new[] { RegistryView.Default };
+        }
+
         public static bool IsInstalled()
         {
             try
             {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(WordAddInRegPath, false))
+                foreach (RegistryView view in GetRegistryViews())
                 {
-                    if (key == null) return false;
-                    object lb = key.GetValue("LoadBehavior");
-                    return lb != null && Convert.ToInt32(lb) == 3;
+                    using (RegistryKey root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, view))
+                    using (RegistryKey key = root.OpenSubKey(WordAddInRegPath, false))
+                    using (RegistryKey clsidKey = root.OpenSubKey(@"Software\Classes\CLSID\" + AddInClsid, false))
+                    {
+                        if (key != null && clsidKey != null)
+                        {
+                            object lb = key.GetValue("LoadBehavior");
+                            if (lb != null && Convert.ToInt32(lb) == 3)
+                            {
+                                return true;
+                            }
+                        }
+                    }
                 }
+                return false;
             }
             catch
             {
@@ -37,68 +58,87 @@ namespace CoolWord.AddIn
 
         public static bool InstallForCurrentUser(out string message)
         {
+            Assembly asm = typeof(CoolWordAddIn).Assembly;
+            return InstallForCurrentUser(asm.Location, out message);
+        }
+
+        public static bool InstallForCurrentUser(string dllPath, out string message)
+        {
             try
             {
-                Assembly asm = typeof(CoolWordAddIn).Assembly;
-                string dllPath = asm.Location;
                 if (string.IsNullOrEmpty(dllPath) || !File.Exists(dllPath))
                 {
                     message = "Không tìm thấy tệp CoolWord.dll tại đường dẫn thực thi.";
                     return false;
                 }
 
-                string codeBase = new Uri(dllPath).AbsoluteUri;
+                Assembly asm = typeof(CoolWordAddIn).Assembly;
+                string fullDllPath = Path.GetFullPath(dllPath);
+                string codeBase = new Uri(fullDllPath).AbsoluteUri;
                 string asmFullName = asm.FullName;
                 string asmVersion = asm.GetName().Version.ToString();
 
-                // Đăng ký COM Class cho cả kiến trúc 64-bit và 32-bit (Wow6432Node) trong HKCU\Software\Classes
-                string[] classRoots = new[]
+                // Đăng ký đồng bộ trên cả Registry 64-bit và 32-bit để hỗ trợ Word 32-bit lẫn 64-bit
+                foreach (RegistryView view in GetRegistryViews())
                 {
-                    @"Software\Classes",
-                    @"Software\Classes\Wow6432Node"
-                };
-
-                foreach (string rootPath in classRoots)
-                {
-                    RegisterComClass(rootPath, AddInProgId, AddInClsid, AddInClassName, asmFullName, asmVersion, codeBase, false);
-                    RegisterComClass(rootPath, TaskPaneProgId, TaskPaneClsid, TaskPaneClassName, asmFullName, asmVersion, codeBase, true);
-                }
-
-                // Đăng ký Add-in với Microsoft Word
-                using (RegistryKey wordKey = Registry.CurrentUser.CreateSubKey(WordAddInRegPath))
-                {
-                    if (wordKey != null)
+                    using (RegistryKey root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, view))
                     {
-                        wordKey.SetValue("FriendlyName", "CoolWord - Bộ Công Cụ Tiếng Việt", RegistryValueKind.String);
-                        wordKey.SetValue("Description", "Đổi số ra chữ Tiếng Việt & Chuẩn hóa văn bản cho MS Word 2016+", RegistryValueKind.String);
-                        wordKey.SetValue("LoadBehavior", 3, RegistryValueKind.DWord);
-                    }
-                }
+                        RegisterComClass(root, AddInProgId, AddInClsid, AddInClassName, asmFullName, asmVersion, codeBase, false);
+                        RegisterComClass(root, TaskPaneProgId, TaskPaneClsid, TaskPaneClassName, asmFullName, asmVersion, codeBase, true);
 
-                // Đảm bảo Word không bao giờ vô hiệu hóa Add-in (DoNotDisableAddinList)
-                string[] wordVersionRoots = new[]
-                {
-                    @"Software\Microsoft\Office\16.0\Word\Resiliency",
-                    @"Software\Microsoft\Office\15.0\Word\Resiliency"
-                };
-
-                foreach (string resRoot in wordVersionRoots)
-                {
-                    try
-                    {
-                        using (RegistryKey noDisableKey = Registry.CurrentUser.CreateSubKey(resRoot + @"\DoNotDisableAddinList"))
+                        using (RegistryKey wordKey = root.CreateSubKey(WordAddInRegPath))
                         {
-                            if (noDisableKey != null)
+                            if (wordKey != null)
                             {
-                                noDisableKey.SetValue(AddInProgId, 1, RegistryValueKind.DWord);
+                                wordKey.SetValue("FriendlyName", "CoolWord - Bộ Công Cụ Tiếng Việt", RegistryValueKind.String);
+                                wordKey.SetValue("Description", "Đổi số ra chữ Tiếng Việt & Chuẩn hóa văn bản cho MS Word 2016+", RegistryValueKind.String);
+                                wordKey.SetValue("LoadBehavior", 3, RegistryValueKind.DWord);
                             }
                         }
+
+                        // Đảm bảo Word (2010 / 2013 / 2016+) không vô hiệu hóa Add-in và xóa trạng thái bị chặn cũ
+                        string[] officeVersions = new[] { "14.0", "15.0", "16.0" };
+                        foreach (string ver in officeVersions)
+                        {
+                            string resBase = @"Software\Microsoft\Office\" + ver + @"\Word\Resiliency";
+                            try
+                            {
+                                using (RegistryKey noDisableKey = root.CreateSubKey(resBase + @"\DoNotDisableAddinList"))
+                                {
+                                    if (noDisableKey != null)
+                                    {
+                                        noDisableKey.SetValue(AddInProgId, 1, RegistryValueKind.DWord);
+                                    }
+                                }
+                            }
+                            catch { }
+
+                            try
+                            {
+                                using (RegistryKey disabledKey = root.OpenSubKey(resBase + @"\DisabledItems", true))
+                                {
+                                    if (disabledKey != null)
+                                    {
+                                        foreach (string valName in disabledKey.GetValueNames())
+                                        {
+                                            byte[] bytes = disabledKey.GetValue(valName) as byte[];
+                                            if (bytes == null) continue;
+                                            string txt = Encoding.Unicode.GetString(bytes);
+                                            if (txt.IndexOf("coolword", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                                txt.IndexOf(AddInClsid, StringComparison.OrdinalIgnoreCase) >= 0)
+                                            {
+                                                disabledKey.DeleteValue(valName, false);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            catch { }
+                        }
                     }
-                    catch { }
                 }
 
-                // Xóa trạng thái bị chặn (Resiliency / DisabledItems) nếu trước đó Word từng tắt Add-in
-                message = "Đã đăng ký thành công Add-in CoolWord vào Microsoft Word (" + dllPath + "). Hãy khởi động lại MS Word để sử dụng!";
+                message = "Đã đăng ký thành công Add-in CoolWord vào Microsoft Word (" + fullDllPath + "). Hãy khởi động lại MS Word để sử dụng!";
                 return true;
             }
             catch (Exception ex)
@@ -112,21 +152,18 @@ namespace CoolWord.AddIn
         {
             try
             {
-                Registry.CurrentUser.DeleteSubKeyTree(WordAddInRegPath, false);
-
-                string[] classRoots = new[]
+                foreach (RegistryView view in GetRegistryViews())
                 {
-                    @"Software\Classes",
-                    @"Software\Classes\Wow6432Node"
-                };
+                    using (RegistryKey root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, view))
+                    {
+                        root.DeleteSubKeyTree(WordAddInRegPath, false);
 
-                foreach (string rootPath in classRoots)
-                {
-                    Registry.CurrentUser.DeleteSubKeyTree(rootPath + @"\" + AddInProgId, false);
-                    Registry.CurrentUser.DeleteSubKeyTree(rootPath + @"\CLSID\" + AddInClsid, false);
+                        root.DeleteSubKeyTree(@"Software\Classes\" + AddInProgId, false);
+                        root.DeleteSubKeyTree(@"Software\Classes\CLSID\" + AddInClsid, false);
 
-                    Registry.CurrentUser.DeleteSubKeyTree(rootPath + @"\" + TaskPaneProgId, false);
-                    Registry.CurrentUser.DeleteSubKeyTree(rootPath + @"\CLSID\" + TaskPaneClsid, false);
+                        root.DeleteSubKeyTree(@"Software\Classes\" + TaskPaneProgId, false);
+                        root.DeleteSubKeyTree(@"Software\Classes\CLSID\" + TaskPaneClsid, false);
+                    }
                 }
 
                 message = "Đã gỡ cài đặt Add-in CoolWord khỏi Microsoft Word.";
@@ -140,7 +177,7 @@ namespace CoolWord.AddIn
         }
 
         private static void RegisterComClass(
-            string classesRootPath,
+            RegistryKey root,
             string progId,
             string clsid,
             string className,
@@ -149,7 +186,7 @@ namespace CoolWord.AddIn
             string codeBase,
             bool isActiveXControl)
         {
-            using (RegistryKey progIdKey = Registry.CurrentUser.CreateSubKey(classesRootPath + @"\" + progId))
+            using (RegistryKey progIdKey = root.CreateSubKey(@"Software\Classes\" + progId))
             {
                 if (progIdKey != null)
                 {
@@ -161,8 +198,8 @@ namespace CoolWord.AddIn
                 }
             }
 
-            string clsidKeyPath = classesRootPath + @"\CLSID\" + clsid;
-            using (RegistryKey clsidKey = Registry.CurrentUser.CreateSubKey(clsidKeyPath))
+            string clsidKeyPath = @"Software\Classes\CLSID\" + clsid;
+            using (RegistryKey clsidKey = root.CreateSubKey(clsidKeyPath))
             {
                 if (clsidKey == null) return;
                 clsidKey.SetValue("", className, RegistryValueKind.String);

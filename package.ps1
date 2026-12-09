@@ -42,27 +42,24 @@ if (-not (Test-Path (Join-Path $fxDir "csc.exe"))) {
     $fxDir = "C:\Windows\Microsoft.NET\Framework\v4.0.30319"
 }
 $csc = Join-Path $fxDir "csc.exe"
-$wpfDir = Join-Path $fxDir "WPF"
 
 $setupOut = Join-Path $distDir "CoolWord_Setup.exe"
+$setupZip = Join-Path $distDir "CoolWord_Setup.zip"
 $setupSrc = Join-Path $PSScriptRoot "src\CoolWord.Setup\Program.cs"
 
-Write-Host "==> Đang biên dịch bộ cài đặt CoolWord_Setup.exe..." -ForegroundColor Cyan
+Write-Host "==> Đang biên dịch bộ cài đặt CoolWord_Setup.exe (WinForms độc lập)..." -ForegroundColor Cyan
 
 $cscArgs = @(
     "/nologo",
     "/target:winexe",
     "/platform:anycpu",
     "/optimize+",
+    "/codepage:65001",
     "/out:`"$setupOut`"",
     "/r:`"$fxDir\System.dll`"",
     "/r:`"$fxDir\System.Core.dll`"",
     "/r:`"$fxDir\System.Drawing.dll`"",
     "/r:`"$fxDir\System.Windows.Forms.dll`"",
-    "/r:`"$fxDir\System.Xaml.dll`"",
-    "/r:`"$wpfDir\WindowsBase.dll`"",
-    "/r:`"$wpfDir\PresentationCore.dll`"",
-    "/r:`"$wpfDir\PresentationFramework.dll`"",
     "/resource:`"$payloadDir\CoolWord.dll.gz`",CoolWord.Setup.Payload.CoolWord.dll.gz",
     "/resource:`"$payloadDir\QRCoder.dll.gz`",CoolWord.Setup.Payload.QRCoder.dll.gz",
     "/resource:`"$payloadDir\CoolWord.Studio.exe.gz`",CoolWord.Setup.Payload.CoolWord.Studio.exe.gz",
@@ -88,5 +85,16 @@ if ($proc.ExitCode -ne 0) {
     throw "Biên dịch bộ cài đặt thất bại (exit code $($proc.ExitCode))!"
 }
 
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+if (Test-Path $setupZip) { Remove-Item $setupZip -Force }
+$zipTempDir = Join-Path $payloadDir "zip_stage"
+if (Test-Path $zipTempDir) { Remove-Item $zipTempDir -Recurse -Force }
+New-Item -ItemType Directory -Path $zipTempDir | Out-Null
+Copy-Item $setupOut (Join-Path $zipTempDir "CoolWord_Setup.exe") -Force
+[System.IO.Compression.ZipFile]::CreateFromDirectory($zipTempDir, $setupZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+
 $info = Get-Item $setupOut
+$zipInfo = Get-Item $setupZip
 Write-Host "`n==> Đã tạo bộ cài đặt thành công: $($info.FullName) ($([Math]::Round($info.Length / 1KB, 1)) KB)" -ForegroundColor Green
+Write-Host "==> Đã đóng gói ZIP: $($zipInfo.FullName) ($([Math]::Round($zipInfo.Length / 1KB, 1)) KB)" -ForegroundColor Green

@@ -28,6 +28,7 @@ namespace CoolWord.Core
         {
             if (_initialized) return;
             _initialized = true;
+            CoolWord.AddIn.CoolWordAddIn.EnsureAssemblyResolverRegistered();
 
             Register(new NumberToTextModule());
             Register(new AdminFormatModule());

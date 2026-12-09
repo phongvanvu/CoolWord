@@ -144,6 +144,9 @@
     <EmbeddedResource Include="AddIn\Ribbon.xml">
       <LogicalName>CoolWord.AddIn.Ribbon.xml</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="..\..\lib\QRCoder.dll">
+      <LogicalName>CoolWord.Libs.QRCoder.dll</LogicalName>
+    </EmbeddedResource>
     <Content Include="AddIn\Ribbon.xml">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
