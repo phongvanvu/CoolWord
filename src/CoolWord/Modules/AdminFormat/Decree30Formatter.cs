@@ -378,7 +378,7 @@ namespace CoolWord.Modules.AdminFormat
 
                         if (!string.IsNullOrEmpty(subject))
                         {
-                            afterTable.Text = subject + "\r───────────────\r";
+                            afterTable.Text = subject + "\r";
                             afterTable.Font.Name = opts.FontName;
                             afterTable.Font.Size = opts.BodyFontSize;
                             afterTable.Font.Bold = 1;
@@ -386,7 +386,20 @@ namespace CoolWord.Modules.AdminFormat
                             afterTable.ParagraphFormat.Alignment = Word.WdParagraphAlignment.wdAlignParagraphCenter;
                             afterTable.ParagraphFormat.FirstLineIndent = 0f;
                             afterTable.ParagraphFormat.SpaceBefore = 0f;
-                            afterTable.ParagraphFormat.SpaceAfter = 6.0f;
+                            afterTable.ParagraphFormat.SpaceAfter = 10.0f;
+                            afterTable.ParagraphFormat.LineSpacingRule = Word.WdLineSpacing.wdLineSpaceSingle;
+
+                            Word.Range subjectParaRange = afterTable.Paragraphs[1].Range;
+                            int subjectLines = 1;
+                            try { subjectLines = Math.Max(1, subjectParaRange.ComputeStatistics(Word.WdStatistic.wdStatisticLines)); }
+                            catch { }
+
+                            float subjectWidth = MeasureTextWidthPt(subject, opts.FontName, opts.BodyFontSize, true);
+                            float lineWidth = Math.Max(90.0f, Math.Min(165.0f, subjectWidth * 0.5f));
+                            float topOffset = subjectLines * (opts.BodyFontSize * 1.15f) + 5.0f;
+
+                            AddCenteredUnderlineShape(doc, subjectParaRange, lineWidth, topOffset);
+
                             afterTable.Collapse(ref collapseEnd);
                         }
                     }
