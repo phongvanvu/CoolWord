@@ -51,9 +51,9 @@ namespace CoolWord.Modules.AdminFormat
             LineSpacingMultiple = 1.15f;
             EnableDecree30PageNumbering = true;
 
-            ParentOrgName = "UBND THÀNH PHỐ HÀ NỘI";
-            IssuingOrgName = "SỞ THÔNG TIN VÀ TRUYỀN THÔNG";
-            DocumentNumber = "Số:     /TTr-STTTT";
+            ParentOrgName = "BỘ CÔNG AN";
+            IssuingOrgName = "BỆNH VIỆN 19-8";
+            DocumentNumber = "Số:     /TTr-BV19-8";
             LocationName = "Hà Nội";
             IssueDate = DateTime.Now;
             DocumentTypeTitle = "TỜ TRÌNH";

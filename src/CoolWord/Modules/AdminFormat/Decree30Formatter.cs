@@ -301,24 +301,33 @@ namespace CoolWord.Modules.AdminFormat
 
                     Word.Table headerTable = doc.Tables.Add(tableRange, 2, 2);
                     headerTable.Borders.Enable = 0;
+                    headerTable.AllowAutoFit = false;
+                    headerTable.LeftPadding = 2.0f;
+                    headerTable.RightPadding = 2.0f;
                     headerTable.PreferredWidthType = Word.WdPreferredWidthType.wdPreferredWidthPercent;
                     headerTable.PreferredWidth = 100f;
 
                     headerTable.Columns[1].PreferredWidthType = Word.WdPreferredWidthType.wdPreferredWidthPercent;
-                    headerTable.Columns[1].PreferredWidth = 42f;
+                    headerTable.Columns[1].PreferredWidth = 37f;
                     headerTable.Columns[2].PreferredWidthType = Word.WdPreferredWidthType.wdPreferredWidthPercent;
-                    headerTable.Columns[2].PreferredWidth = 58f;
+                    headerTable.Columns[2].PreferredWidth = 63f;
 
                     // Ô (1, 1): Tên cơ quan chủ quản + Tên cơ quan ban hành + Đường kẻ ngang
                     Word.Cell cellOrg = headerTable.Cell(1, 1);
+                    cellOrg.PreferredWidthType = Word.WdPreferredWidthType.wdPreferredWidthPercent;
+                    cellOrg.PreferredWidth = 37f;
                     FormatHeaderOrgCell(cellOrg, opts);
 
                     // Ô (1, 2): Quốc hiệu + Tiêu ngữ + Đường kẻ ngang
                     Word.Cell cellQuocHieu = headerTable.Cell(1, 2);
+                    cellQuocHieu.PreferredWidthType = Word.WdPreferredWidthType.wdPreferredWidthPercent;
+                    cellQuocHieu.PreferredWidth = 63f;
                     FormatHeaderQuocHieuCell(cellQuocHieu, opts);
 
                     // Ô (2, 1): Số, ký hiệu văn bản
                     Word.Cell cellDocNo = headerTable.Cell(2, 1);
+                    cellDocNo.PreferredWidthType = Word.WdPreferredWidthType.wdPreferredWidthPercent;
+                    cellDocNo.PreferredWidth = 37f;
                     FormatSimpleTableCell(
                         cellDocNo,
                         string.IsNullOrWhiteSpace(opts.DocumentNumber) ? "Số:     /..." : opts.DocumentNumber.Trim(),
@@ -330,6 +339,8 @@ namespace CoolWord.Modules.AdminFormat
 
                     // Ô (2, 2): Địa danh và ngày tháng ban hành
                     Word.Cell cellDate = headerTable.Cell(2, 2);
+                    cellDate.PreferredWidthType = Word.WdPreferredWidthType.wdPreferredWidthPercent;
+                    cellDate.PreferredWidth = 63f;
                     string dateLine = FormatAdminDateLine(opts.LocationName, opts.IssueDate);
                     FormatSimpleTableCell(
                         cellDate,
@@ -474,7 +485,7 @@ namespace CoolWord.Modules.AdminFormat
             }
 
             r.Font.Name = opts.FontName;
-            r.Font.Size = 12.5f;
+            r.Font.Size = 12.0f;
             r.ParagraphFormat.Alignment = Word.WdParagraphAlignment.wdAlignParagraphCenter;
             r.ParagraphFormat.FirstLineIndent = 0f;
             r.ParagraphFormat.SpaceBefore = 0f;
@@ -513,9 +524,22 @@ namespace CoolWord.Modules.AdminFormat
 
             if (cell.Range.Paragraphs.Count >= 3)
             {
-                cell.Range.Paragraphs[1].Range.Font.Size = 12.5f;
+                Word.Range quocHieuRange = cell.Range.Paragraphs[1].Range;
+                float qhFontSize = 12.0f;
+                quocHieuRange.Font.Size = qhFontSize;
                 cell.Range.Paragraphs[2].Range.Font.Size = 13.5f;
                 cell.Range.Paragraphs[3].Range.Font.Size = 10.0f;
+
+                // Bảo đảm dòng "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM" luôn nằm trên 1 dòng
+                try
+                {
+                    while (qhFontSize > 10.0f && quocHieuRange.ComputeStatistics(Word.WdStatistic.wdStatisticLines) > 1)
+                    {
+                        qhFontSize -= 0.5f;
+                        quocHieuRange.Font.Size = qhFontSize;
+                    }
+                }
+                catch { }
             }
         }
 

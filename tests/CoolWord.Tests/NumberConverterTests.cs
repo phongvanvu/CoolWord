@@ -606,6 +606,15 @@ namespace CoolWord.Tests
             AssertEqual("TaskPane Select From Catalog Returns To Module", "word-to-word", taskPane.ActiveModuleId);
             AssertEqual("TaskPane Not In Catalog View After Select", "false", taskPane.IsInCatalogView.ToString().ToLowerInvariant());
 
+            // Kiểm thử Mặc định Cơ quan & Thể thức NĐ 30
+            CoolWord.Modules.AdminFormat.AdminDocOptions defaultAdminOpts = new CoolWord.Modules.AdminFormat.AdminDocOptions();
+            AssertEqual("AdminDocOptions Default ParentOrgName", "BỘ CÔNG AN", defaultAdminOpts.ParentOrgName);
+            AssertEqual("AdminDocOptions Default IssuingOrgName", "BỆNH VIỆN 19-8", defaultAdminOpts.IssuingOrgName);
+            AssertEqual("AdminDocOptions Default DocumentNumber", "Số:     /TTr-BV19-8", defaultAdminOpts.DocumentNumber);
+
+            string hdrStatus;
+            AssertEqual("Decree30 InsertHeaderBlock Null Safe", "false", Decree30Formatter.InsertHeaderBlock(null, defaultAdminOpts, out hdrStatus).ToString().ToLowerInvariant());
+
             Console.WriteLine("--------------------------------------------------------------------");
             Console.WriteLine(string.Format("KẾT QUẢ: Đạt {0} / {1} bài kiểm thử (Thất bại: {2})", _passed, _passed + _failed, _failed));
             return _failed == 0 ? 0 : 1;

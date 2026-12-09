@@ -186,12 +186,15 @@
 c:\projects\CoolWord\
 ├── CoolWord.sln                    # Giải pháp Visual Studio
 ├── build.ps1                       # Script biên dịch & chạy bộ kiểm thử tự động
+├── package.ps1                     # Script đóng gói bộ cài đặt độc lập CoolWord_Setup.exe
 ├── install.ps1                     # Đăng ký Add-in vào MS Word (Current User - không cần quyền Admin)
 ├── uninstall.ps1                   # Gỡ đăng ký Add-in khỏi MS Word
+├── dist\
+│   └── CoolWord_Setup.exe          # Bộ cài đặt Windows độc lập 1 file (không cần Admin)
 ├── bin\                            # Thư mục chứa file thực thi sau khi build
 │   ├── CoolWord.dll                # Thư viện COM Add-in chính nạp vào MS Word
 │   ├── CoolWord.Studio.exe         # Ứng dụng Desktop quản lý cài đặt & dùng độc lập
-│   └── CoolWord.Tests.exe          # Bộ kiểm thử tự động (187 test cases)
+│   └── CoolWord.Tests.exe          # Bộ kiểm thử tự động (204 test cases)
 ├── src\
 │   ├── CoolWord\
 │   │   ├── AddIn\                  # Tích hợp COM (Ribbon XML, RibbonIconFactory, Custom Task Pane, Installer)
@@ -214,6 +217,7 @@ c:\projects\CoolWord\
 │   │   │   └── QRCode\             # Module Mã QR Code (Tạo mã QR, VietQR ngân hàng, vCard, Tra cứu NĐ 30)
 │   │   └── UI\                     # Giao diện WPF Fluent Design (ThemeColors, MainTaskPaneControl)
 │   └── CoolWord.Studio\            # Ứng dụng quản lý & chạy thử giao diện độc lập
+│   └── CoolWord.Setup\             # Mã nguồn trình cài đặt độc lập CoolWord_Setup.exe
 └── tests\
     └── CoolWord.Tests\             # Unit tests kiểm tra thuật toán đọc số Tiếng Việt & các Module
 ```
@@ -234,7 +238,13 @@ c:\projects\CoolWord\
   ```powershell
   powershell -ExecutionPolicy Bypass -File .\build.ps1
   ```
-- **Cài đặt Add-in vào MS Word (không cần quyền Admin)**:
+- **Đóng gói bộ cài đặt độc lập (`dist\CoolWord_Setup.exe`)**:
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\package.ps1
+  ```
+- **Cài đặt nhanh bằng bộ cài đặt**:
+  Chạy trực tiếp [CoolWord_Setup.exe](dist/CoolWord_Setup.exe) (hỗ trợ cài đặt đồ họa, gỡ cài đặt, và dòng lệnh `--install` / `--uninstall` không cần quyền Admin).
+- **Cài đặt Add-in từ mã nguồn vào MS Word (không cần quyền Admin)**:
   ```powershell
   powershell -ExecutionPolicy Bypass -File .\install.ps1
   ```
