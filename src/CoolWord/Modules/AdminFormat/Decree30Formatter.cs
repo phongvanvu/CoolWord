@@ -346,7 +346,7 @@ namespace CoolWord.Modules.AdminFormat
                         cellDate,
                         dateLine,
                         opts.FontName,
-                        opts.BodyFontSize,
+                        13.0f,
                         false,
                         true,
                         4.0f);
