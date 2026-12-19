@@ -1,27 +1,64 @@
-﻿$ErrorActionPreference = "Stop"
+﻿param([switch]$PreviewVersion)
+$ErrorActionPreference = "Stop"
 
 # 1. Biên dịch & chạy kiểm thử tự động trước khi đóng gói
-# Net C# lines since 1.1.0. Source archives retain the last packaged version.
-$baseline = 'a0fef9463b77f5ede3a015be534f8abb359178d1'
 $versionFile = Join-Path $PSScriptRoot 'ReleaseVersion.cs'
-if ((Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path "$PSScriptRoot\.git")) {
-    git -C $PSScriptRoot cat-file -e $baseline 2>$null
-    if ($LASTEXITCODE -eq 0) {
-        $delta = 0
-        $changes = git -C $PSScriptRoot diff --numstat $baseline -- 'src/*.cs'
-        if ($LASTEXITCODE -ne 0) { throw 'Cannot calculate release version' }
-        foreach ($line in $changes) {
-            if ($line -match '^(\d+)\s+(\d+)\s') {
-                $delta += [int]$Matches[1] - [int]$Matches[2]
-            }
-        }
-        $version = '1.1.' + [Math]::Max(0, $delta)
-        $source = [IO.File]::ReadAllText($versionFile)
-        $updated = $source -replace '1\.1\.\d+', $version
-        if ($source -ne $updated) { [IO.File]::WriteAllText($versionFile, $updated) }
-        Write-Host "CoolWord $version"
-    } else { Write-Warning 'Missing baseline commit. Keeping packaged version.' }
+$manifest = Join-Path $PSScriptRoot 'ReleaseSources.txt'
+$original = [IO.File]::ReadAllText($versionFile)
+if ($original -notmatch 'Value = "(\d+\.\d+\.\d+)"') { throw 'Invalid release version' }
+$current = [version]$Matches[1]
+$previousSetup = Join-Path $PSScriptRoot 'dist\CoolWord_Setup.exe'
+if (Test-Path $previousSetup) {
+    $published = [version](Get-Item $previousSetup).VersionInfo.ProductVersion
+    if ($published -gt $current) { throw "Version would decrease from $published to $current" }
 }
+
+# Compare file contents, ignoring CRLF conversions. Count deletions as changes.
+$files = @(Get-ChildItem "$PSScriptRoot\src","$PSScriptRoot\lib" -File -Recurse |
+    Where-Object { $_.FullName -notmatch '[\\/](bin|obj|\.vs)[\\/]' -and
+        $_.Extension -in '.cs','.csproj','.xml','.xaml','.resx','.dll','.ico','.png' })
+$files += Get-Item "$PSScriptRoot\build.ps1",$PSCommandPath
+$sha = [Security.Cryptography.SHA256]::Create()
+try {
+    $snapshot = foreach ($file in $files) {
+        $name = $file.FullName.Substring($PSScriptRoot.Length + 1).Replace('\','/')
+        if ($file.Extension -in '.dll','.ico','.png') {
+            $bytes = [IO.File]::ReadAllBytes($file.FullName)
+        } else {
+            $text = [IO.File]::ReadAllText($file.FullName) -replace '\r\n', [char]10
+            $bytes = [Text.Encoding]::UTF8.GetBytes($text)
+        }
+        $hash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-','')
+        "$hash $name"
+    }
+} finally { $sha.Dispose() }
+
+$state = @{}
+foreach ($entry in (Get-Content $manifest -Encoding UTF8)) {
+    $state[$entry.Substring(65)] = $entry.Substring(0,64)
+}
+$changed = 0
+foreach ($entry in $snapshot) {
+    $path = $entry.Substring(65)
+    if ($state[$path] -ne $entry.Substring(0,64)) { $changed++ }
+    $state.Remove($path)
+}
+$changed += $state.Count
+$version = $current
+if ($changed -gt 0) {
+    if ($changed -ge 8 -or $current.Build -ge 65534) {
+        $version = [version]::new($current.Major, ($current.Minor + 1), 0)
+    } else {
+        $version = [version]::new($current.Major, $current.Minor, ($current.Build + 1))
+    }
+}
+Write-Host "CoolWord $version ($changed changed files)"
+if ($PreviewVersion) { return }
+
+try {
+    if ($changed) {
+        [IO.File]::WriteAllText($versionFile, $original.Replace($current.ToString(), $version.ToString()))
+    }
 & "$PSScriptRoot\build.ps1"
 
 Write-Host "`n==> Đang nén tệp tin tài nguyên cho bộ cài đặt CoolWord..." -ForegroundColor Cyan
@@ -64,8 +101,8 @@ if (-not (Test-Path (Join-Path $fxDir "csc.exe"))) {
 }
 $csc = Join-Path $fxDir "csc.exe"
 
-$setupOut = Join-Path $distDir "CoolWord_Setup.exe"
-$setupZip = Join-Path $distDir "CoolWord_Setup.zip"
+$setupOut = Join-Path $payloadDir "CoolWord_Setup.exe"
+$setupZip = Join-Path $payloadDir "CoolWord_Setup.zip"
 $setupSrc = Join-Path $PSScriptRoot "src\CoolWord.Setup\Program.cs"
 
 Write-Host "==> Đang biên dịch bộ cài đặt CoolWord_Setup.exe (WinForms độc lập)..." -ForegroundColor Cyan
@@ -116,7 +153,18 @@ New-Item -ItemType Directory -Path $zipTempDir | Out-Null
 Copy-Item $setupOut (Join-Path $zipTempDir "CoolWord_Setup.exe") -Force
 [System.IO.Compression.ZipFile]::CreateFromDirectory($zipTempDir, $setupZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 
+Copy-Item $setupZip,$setupOut -Destination $distDir -Force
+$setupOut = Join-Path $distDir "CoolWord_Setup.exe"
+$setupZip = Join-Path $distDir "CoolWord_Setup.zip"
 $info = Get-Item $setupOut
 $zipInfo = Get-Item $setupZip
 Write-Host "`n==> Đã tạo bộ cài đặt thành công: $($info.FullName) ($([Math]::Round($info.Length / 1KB, 1)) KB)" -ForegroundColor Green
 Write-Host "==> Đã đóng gói ZIP: $($zipInfo.FullName) ($([Math]::Round($zipInfo.Length / 1KB, 1)) KB)" -ForegroundColor Green
+
+    if ($changed) {
+        [IO.File]::WriteAllLines($manifest, [string[]]($snapshot | Sort-Object { $_.Substring(65) }))
+    }
+} catch {
+    if ($changed) { [IO.File]::WriteAllText($versionFile, $original) }
+    throw
+}

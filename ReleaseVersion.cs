@@ -3,5 +3,5 @@
 
 internal static class ReleaseVersion
 {
-    internal const string Value = "1.1.33";
+    internal const string Value = "1.1.35";
 }
