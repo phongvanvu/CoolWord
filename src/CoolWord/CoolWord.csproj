@@ -73,6 +73,7 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\..\ReleaseVersion.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="AddIn\ComInterfaces.cs" />
     <Compile Include="AddIn\PictureDispConverter.cs" />

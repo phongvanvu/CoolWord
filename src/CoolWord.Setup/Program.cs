@@ -20,7 +20,6 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("CoolWord Project")]
 [assembly: AssemblyCopyright("Copyright © CoolWord 2026")]
 [assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
 [assembly: ComVisible(false)]
 
 namespace CoolWord.Setup
@@ -128,7 +127,7 @@ namespace CoolWord.Setup
 
         public const string AsmVersion = "1.0.0.0";
         public const string AsmFullName = "CoolWord, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null";
-        public const string DisplayVersion = "1.1.0";
+        public const string DisplayVersion = ReleaseVersion.Value;
 
         private const string WordAddInRegPath = @"Software\Microsoft\Office\Word\Addins\" + AddInProgId;
         private const string DotNetCategoryGuid = "{62C8FE65-4EBB-45E7-B440-6E39B2CDBF29}";

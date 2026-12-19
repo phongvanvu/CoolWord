@@ -1,6 +1,27 @@
 ﻿$ErrorActionPreference = "Stop"
 
 # 1. Biên dịch & chạy kiểm thử tự động trước khi đóng gói
+# Net C# lines since 1.1.0. Source archives retain the last packaged version.
+$baseline = 'a0fef9463b77f5ede3a015be534f8abb359178d1'
+$versionFile = Join-Path $PSScriptRoot 'ReleaseVersion.cs'
+if ((Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path "$PSScriptRoot\.git")) {
+    git -C $PSScriptRoot cat-file -e $baseline 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        $delta = 0
+        $changes = git -C $PSScriptRoot diff --numstat $baseline -- 'src/*.cs'
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot calculate release version' }
+        foreach ($line in $changes) {
+            if ($line -match '^(\d+)\s+(\d+)\s') {
+                $delta += [int]$Matches[1] - [int]$Matches[2]
+            }
+        }
+        $version = '1.1.' + [Math]::Max(0, $delta)
+        $source = [IO.File]::ReadAllText($versionFile)
+        $updated = $source -replace '1\.1\.\d+', $version
+        if ($source -ne $updated) { [IO.File]::WriteAllText($versionFile, $updated) }
+        Write-Host "CoolWord $version"
+    } else { Write-Warning 'Missing baseline commit. Keeping packaged version.' }
+}
 & "$PSScriptRoot\build.ps1"
 
 Write-Host "`n==> Đang nén tệp tin tài nguyên cho bộ cài đặt CoolWord..." -ForegroundColor Cyan
@@ -64,6 +85,7 @@ $cscArgs = @(
     "/resource:`"$payloadDir\QRCoder.dll.gz`",CoolWord.Setup.Payload.QRCoder.dll.gz",
     "/resource:`"$payloadDir\CoolWord.Studio.exe.gz`",CoolWord.Setup.Payload.CoolWord.Studio.exe.gz",
     "/resource:`"$payloadDir\Ribbon.xml.gz`",CoolWord.Setup.Payload.Ribbon.xml.gz",
+    "`"$versionFile`"",
     "`"$setupSrc`""
 )
 
