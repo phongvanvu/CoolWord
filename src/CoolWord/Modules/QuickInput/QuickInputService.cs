@@ -159,7 +159,7 @@ namespace CoolWord.Modules.QuickInput
                 true));
         }
 
-        public static IReadOnlyList<QuickSnippet> GetBuiltInSnippets()
+        public static System.Collections.ObjectModel.ReadOnlyCollection<QuickSnippet> GetBuiltInSnippets()
         {
             return BuiltInSnippets.AsReadOnly();
         }

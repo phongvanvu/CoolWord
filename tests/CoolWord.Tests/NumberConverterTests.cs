@@ -92,6 +92,9 @@ namespace CoolWord.Tests
 
             // 7. Kiểm thử Module Chuẩn hóa văn bản Tiếng Việt
             string dirtyText = "Cộng   hòa xã hội   chủ nghĩa Việt Nam ,Độc lập - Tự do - Hạnh phúc ! (  Báo cáo tài chính ) .";
+            const string contact = "https://chinhphu.vn/a?q=x,y abc@example.com TP.HCM test.org";
+            AssertEqual("Preserve links and abbreviations", contact, TextCleanModule.NormalizeVietnameseText(contact));
+            AssertEqual("Preserve breaks", "A\rB\vC", TextCleanModule.NormalizeVietnameseText("A\rB\vC"));
             string cleanedText = TextCleanModule.NormalizeVietnameseText(dirtyText);
             AssertEqual("NormalizeVietnameseText", "Cộng hòa xã hội chủ nghĩa Việt Nam, Độc lập - Tự do - Hạnh phúc! (Báo cáo tài chính).", cleanedText);
 

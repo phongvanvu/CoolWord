@@ -31,15 +31,16 @@ namespace CoolWord.Modules.TextUtilities
         {
             if (string.IsNullOrWhiteSpace(input)) return input;
 
-            string s = input.Trim();
+            string s = Regex.Replace(input.Trim(' ', '\t'),
+                @"(?i)(?:[a-z][a-z0-9+.-]*://|www\.)\S+|[\w.%+-]+@[\w.-]+|(?:[\w-]+\.)+[\w-]+(?:[/?#]\S*)?|[,;:!?](?=\p{L})",
+                m => m.Length == 1 ? m.Value + " " : m.Value)
+                .TrimEnd(' ', '\t');
             // Gộp nhiều khoảng trắng liên tiếp thành 1 khoảng trắng
             s = Regex.Replace(s, @"[ \t]+", " ");
             // Xóa khoảng trắng thừa trước dấu câu (, . ; : ! ? ) ])
-            s = Regex.Replace(s, @"\s+([,.;:!?\)\]])", "$1");
+            s = Regex.Replace(s, @"[ \t]+([,.;:!?\)\]])", "$1");
             // Xóa khoảng trắng thừa ngay sau dấu mở ngoặc ( [
-            s = Regex.Replace(s, @"([\(\[])\s+", "$1");
-            // Đảm bảo có khoảng trắng sau dấu phẩy, chấm, chấm phẩy nếu theo sau là chữ cái
-            s = Regex.Replace(s, @"([,.;:!?])([^\s\d,.;:!?\)\]])", "$1 $2");
+            s = Regex.Replace(s, @"([\(\[])[ \t]+", "$1");
             return s;
         }
 

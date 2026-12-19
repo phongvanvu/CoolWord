@@ -1,5 +1,11 @@
 $ErrorActionPreference = "Stop"
 
+$referenceRoot = "$env:LOCALAPPDATA\CoolWordBuild\net40-1.0.3\build\"
+if (Test-Path ($referenceRoot + '.NETFramework\v4.0\mscorlib.dll')) {
+    $env:TargetFrameworkRootPath = $referenceRoot
+    $env:FrameworkPathOverride = $referenceRoot + '.NETFramework\v4.0'
+}
+
 $msbuild = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe"
 if (-not (Test-Path $msbuild)) {
     $msbuild = "C:\Windows\Microsoft.NET\Framework\v4.0.30319\MSBuild.exe"

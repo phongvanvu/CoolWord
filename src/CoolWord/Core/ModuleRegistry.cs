@@ -54,10 +54,10 @@ namespace CoolWord.Core
             RegisteredModules.Add(module);
         }
 
-        public static IReadOnlyList<IToolModule> GetAllModules()
+        public static System.Collections.ObjectModel.ReadOnlyCollection<IToolModule> GetAllModules()
         {
             EnsureInitialized();
-            return RegisteredModules.OrderBy(m => m.Order).ToList();
+            return RegisteredModules.OrderBy(m => m.Order).ToList().AsReadOnly();
         }
 
         public static IToolModule GetById(string id)

@@ -132,26 +132,74 @@ namespace CoolWord.Modules.AdminFormat
         {
             if (doc == null || opts == null) return;
 
-            try
+            foreach (Word.Section section in doc.Sections)
             {
-                foreach (Word.Section section in doc.Sections)
-                {
-                    section.PageSetup.DifferentFirstPageHeaderFooter = -1; // True: Không đánh số ở trang đầu
-
-                    Word.HeaderFooter primaryHeader = section.Headers[Word.WdHeaderFooterIndex.wdHeaderFooterPrimary];
-                    primaryHeader.Range.Text = string.Empty;
-
-                    object alignment = Word.WdPageNumberAlignment.wdAlignPageNumberCenter;
-                    object firstPage = false;
-                    primaryHeader.PageNumbers.Add(ref alignment, ref firstPage);
-
-                    primaryHeader.Range.Font.Name = opts.FontName;
-                    primaryHeader.Range.Font.Size = 13.0f;
-                    primaryHeader.Range.Font.Bold = 0;
-                    primaryHeader.Range.Font.Italic = 0;
-                }
+                Word.HeaderFooter primary = section.Headers[Word.WdHeaderFooterIndex.wdHeaderFooterPrimary];
+                primary.PageNumbers.RestartNumberingAtSection = section.Index == 1;
+                if (section.Index == 1) primary.PageNumbers.StartingNumber = 1;
+                FormatHeaderNumber(primary, opts);
+                if (section.PageSetup.DifferentFirstPageHeaderFooter != 0)
+                    FormatHeaderNumber(section.Headers[Word.WdHeaderFooterIndex.wdHeaderFooterFirstPage], opts);
+                if (section.PageSetup.OddAndEvenPagesHeaderFooter != 0)
+                    FormatHeaderNumber(section.Headers[Word.WdHeaderFooterIndex.wdHeaderFooterEvenPages], opts);
             }
-            catch { }
+        }
+
+        // Hide page 1 without switching first-page headers or footers.
+        private static void FormatHeaderNumber(Word.HeaderFooter header, AdminDocOptions opts)
+        {
+            Word.Range target = header.Range;
+            bool replace = false;
+            foreach (Word.Field field in target.Fields)
+            {
+                if (field.Type == Word.WdFieldType.wdFieldIf &&
+                    Regex.IsMatch(field.Code.Text, @"\bPAGE\b", RegexOptions.IgnoreCase)) return;
+                if (field.Type != Word.WdFieldType.wdFieldPage) continue;
+                target.SetRange(field.Code.Start - 1, field.Result.End + 1);
+                target.Text = "";
+                replace = true;
+                break;
+            }
+            if (!replace)
+            {
+                if (target.Text != "\r" || header.Shapes.Count > 0) target.InsertParagraphBefore();
+                target.Collapse(Word.WdCollapseDirection.wdCollapseStart);
+            }
+
+            Word.Field number = target.Fields.Add(target, Word.WdFieldType.wdFieldEmpty,
+                @"IF X > 1 Y """"", false);
+            foreach (string token in new[] { "Y", "X" })
+            {
+                Word.Range code = number.Code;
+                int offset = code.Text.IndexOf(token, StringComparison.Ordinal);
+                if (offset < 0) throw new InvalidOperationException("Kh?ng t?o ???c tr??ng s? trang.");
+                int start = code.Start + offset;
+                code.SetRange(start, start + 1);
+                code.Text = "";
+                code.SetRange(start, start);
+                code.Fields.Add(code, Word.WdFieldType.wdFieldPage, @"\* Arabic", false);
+            }
+            number.Update();
+            Word.Range line = number.Result;
+            line.SetRange(number.Code.Start - 1, line.End + 1);
+            line.Font.Name = opts.FontName;
+            line.Font.Size = 13f;
+            line.Font.Bold = 0;
+            line.Font.Italic = 0;
+            line.ParagraphFormat.Alignment = Word.WdParagraphAlignment.wdAlignParagraphCenter;
+            line.ParagraphFormat.FirstLineIndent = 0;
+            line.ParagraphFormat.LeftIndent = 0;
+            line.ParagraphFormat.RightIndent = 0;
+        }
+
+        private static bool SkipParagraph(Word.Paragraph para, Word.Range r)
+        {
+            return r.Tables.Count > 0 || r.Fields.Count > 0 || r.Hyperlinks.Count > 0 ||
+                r.InlineShapes.Count > 0 || r.ContentControls.Count > 0 ||
+                r.ListFormat.ListType != Word.WdListType.wdListNoNumbering ||
+                para.OutlineLevel != Word.WdOutlineLevel.wdOutlineLevelBodyText ||
+                (para.Alignment != Word.WdParagraphAlignment.wdAlignParagraphLeft &&
+                 para.Alignment != Word.WdParagraphAlignment.wdAlignParagraphJustify);
         }
 
         /// <summary>
@@ -169,14 +217,7 @@ namespace CoolWord.Modules.AdminFormat
                 Word.Range r = para.Range;
 
                 // Bỏ qua các đoạn nằm trong bảng biểu (Quốc hiệu, Nơi nhận - Chữ ký, bảng số liệu)
-                bool inTable = false;
-                try
-                {
-                    inTable = r.Tables.Count > 0;
-                }
-                catch { }
-
-                if (inTable) continue;
+                if (SkipParagraph(para, r)) continue;
 
                 r.Font.Name = opts.FontName;
                 r.Font.Size = opts.BodyFontSize;
@@ -186,20 +227,10 @@ namespace CoolWord.Modules.AdminFormat
                 para.LineSpacingRule = Word.WdLineSpacing.wdLineSpaceMultiple;
                 para.LineSpacing = opts.LineSpacingMultiple * 12.0f;
 
-                // Nếu đoạn văn đang căn giữa (tiêu đề QUYẾT ĐỊNH, BÁO CÁO...) thì giữ nguyên căn giữa và không thụt đầu dòng
-                if (para.Alignment == Word.WdParagraphAlignment.wdAlignParagraphCenter)
-                {
-                    para.FirstLineIndent = 0f;
-                    para.LeftIndent = 0f;
-                    para.RightIndent = 0f;
-                }
-                else
-                {
-                    para.Alignment = Word.WdParagraphAlignment.wdAlignParagraphJustify;
-                    para.LeftIndent = 0f;
-                    para.RightIndent = 0f;
-                    para.FirstLineIndent = firstLinePt;
-                }
+                para.Alignment = Word.WdParagraphAlignment.wdAlignParagraphJustify;
+                para.LeftIndent = 0f;
+                para.RightIndent = 0f;
+                para.FirstLineIndent = firstLinePt;
 
                 count++;
             }
@@ -223,14 +254,7 @@ namespace CoolWord.Modules.AdminFormat
                 Word.Paragraph para = doc.Paragraphs[i];
                 Word.Range r = para.Range;
 
-                bool inTable = false;
-                try
-                {
-                    inTable = r.Tables.Count > 0;
-                }
-                catch { }
-
-                if (inTable)
+                if (SkipParagraph(para, r))
                 {
                     previousWasEmpty = false;
                     continue;
@@ -240,7 +264,7 @@ namespace CoolWord.Modules.AdminFormat
                 if (string.IsNullOrEmpty(raw)) continue;
 
                 string body = raw.TrimEnd('\r', '\n', '\a');
-                if (string.IsNullOrWhiteSpace(body))
+                if (body.Trim(' ', '\t').Length == 0)
                 {
                     if (previousWasEmpty && doc.Paragraphs.Count > 1)
                     {
@@ -257,17 +281,27 @@ namespace CoolWord.Modules.AdminFormat
 
                 previousWasEmpty = false;
 
-                // Làm sạch khoảng trắng thừa, tab đầu dòng và chuẩn hóa dấu câu
-                string cleaned = Regex.Replace(body, @"^[\s\t]+", "");
-                cleaned = TextCleanModule.NormalizeVietnameseText(cleaned);
+                string cleaned = TextCleanModule.NormalizeVietnameseText(body);
+                if (body == cleaned || r.End - r.Start != body.Length + 1 ||
+                    Regex.IsMatch(body, @"[\p{Cs}\r\n\v\f]")) continue;
 
-                if (!string.Equals(body, cleaned, StringComparison.Ordinal))
+                // Edit only whitespace, backwards so earlier offsets remain valid.
+                int j = cleaned.Length;
+                for (int k = body.Length; k > 0;)
                 {
-                    Word.Range contentRange = r.Duplicate;
-                    contentRange.End = contentRange.End - 1; // Giữ lại ký tự \r cuối đoạn để không mất định dạng đoạn
-                    contentRange.Text = cleaned;
-                    fixedCount++;
+                    int end = k;
+                    while (k > 0 && (body[k - 1] == ' ' || body[k - 1] == '\t')) k--;
+                    bool wanted = j > 0 && cleaned[j - 1] == ' ';
+                    if (wanted) j--;
+                    if (body.Substring(k, end - k) != (wanted ? " " : ""))
+                    {
+                        Word.Range edit = r.Duplicate;
+                        edit.SetRange(r.Start + k, r.Start + end);
+                        edit.Text = wanted ? " " : "";
+                    }
+                    if (k > 0) { k--; j--; }
                 }
+                fixedCount++;
             }
 
             return fixedCount;
